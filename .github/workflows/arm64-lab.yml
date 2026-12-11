@@ -1,0 +1,74 @@
+name: arm64-lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "APK to install on the ARM64 emulator"
+        required: true
+      package_name:
+        description: "Package to launch"
+        required: false
+        default: ""
+      api_level:
+        description: "System image API level"
+        required: false
+        default: "30"
+
+permissions:
+  contents: read
+
+jobs:
+  arm64:
+    runs-on: macos-14
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Host info
+        run: |
+          uname -a
+          echo "arch: $(uname -m)"
+
+      - name: Download APK
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p apk out
+          curl -fSL --retry 3 -o apk/app.apk "$APK_URL"
+          ls -l apk/app.apk
+
+      - name: Boot ARM64 emulator, install and launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_5
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: |
+            set -x
+            adb shell getprop ro.product.cpu.abi | tee out/abi.txt
+            adb shell getprop ro.build.version.sdk | tee -a out/abi.txt
+            adb shell getprop ro.product.model | tee -a out/abi.txt
+            adb install -r -g apk/app.apk > out/install.txt 2>&1 || true
+            cat out/install.txt
+            if [ -n "${{ inputs.package_name }}" ]; then
+              adb shell monkey -p "${{ inputs.package_name }}" -c android.intent.category.LAUNCHER 1 > out/launch.txt 2>&1 || true
+              sleep 20
+            fi
+            adb exec-out screencap -p > out/screen.png || true
+            adb shell dumpsys activity activities > out/activities.txt 2>&1 || true
+            adb logcat -d -v threadtime > out/logcat.txt 2>&1 || true
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: arm64-evidence
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
