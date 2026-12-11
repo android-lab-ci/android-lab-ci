@@ -30,7 +30,9 @@ AFFIRM_BTN = re.compile(r"^(set as default|ok|yes|allow|set)$", re.I)
 
 TAP_LABELS = ["get started", "english (united states)", "english",
               "continue", "next", "allow", "allow all", "got it",
-              "while using the app", "yes", "ok"]
+              "while using the app", "yes", "ok",
+              "verify another way", "choose another method", "another way",
+              "try another way", "more options", "use sms", "verify via sms"]
 SUBMIT = re.compile(r"^(continue|next|verify|verify my number|send|send code|confirm|done)$", re.I)
 
 
@@ -114,7 +116,8 @@ def main():
     sh("adb", "shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
     time.sleep(15)
 
-    for step in range(20):
+    idle = 0
+    for step in range(30):
         tag = f"s{step:02d}"
         ns = nodes(tag)
         shot(tag)
@@ -223,8 +226,13 @@ def main():
             if moved:
                 break
         if not moved:
-            log.append("no known action; stopping")
-            break
+            # waiting screen (e.g. automatic missed-call check): wait it out, don't give up
+            idle += 1
+            if idle > 8:
+                log.append("no known action after 8 waits; stopping")
+                break
+            log.append(f"nothing tappable yet (wait {idle}/8); waiting 12s")
+            time.sleep(12)
 
     time.sleep(3)
     ns = nodes("final")
