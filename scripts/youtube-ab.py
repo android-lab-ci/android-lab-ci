@@ -270,6 +270,18 @@ def main():
             f.write("\n".join(log))
         return
 
+    # post-install dialogs ("Restart required") and anything else that blocks the player
+    for settle in range(4):
+        sn = nodes(f"settle{settle}")
+        shot(f"settle{settle}")
+        log.append(f"[settle{settle}] " + blob_of(sn)[:300])
+        rst = next((n for n in sn if n["clickable"] and re.fullmatch(r"restart", (n["text"] or "").strip(), re.I)), None)
+        if rst:
+            tap_node(rst, log, "restart-app")
+            time.sleep(14)
+            continue
+        break
+
     top = sh("adb", "shell", "dumpsys", "activity", "activities").stdout
     m = re.search(r"mResumedActivity.*?(\S+/\S+)", top)
     if not m or PKG not in m.group(1):
