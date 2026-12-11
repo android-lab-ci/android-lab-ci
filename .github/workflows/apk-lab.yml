@@ -22,6 +22,10 @@ on:
         description: "Seconds to wait after launch before capturing"
         required: false
         default: "45"
+      api_level:
+        description: "Emulator API level (30+ has ARM translation)"
+        required: false
+        default: "33"
       gofile_token:
         description: "Optional gofile guest account token (skips account creation)"
         required: false
@@ -79,7 +83,7 @@ jobs:
       - name: Boot emulator, seed data, install and capture
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ inputs.api_level }}
           target: google_apis
           arch: x86_64
           profile: pixel_5
