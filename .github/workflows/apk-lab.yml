@@ -22,6 +22,10 @@ on:
         description: "Seconds to wait after launch before capturing"
         required: false
         default: "45"
+      gofile_token:
+        description: "Optional gofile guest account token (skips account creation)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -43,6 +47,7 @@ jobs:
       - name: Download APK
         env:
           APK_URL: ${{ inputs.apk_url }}
+          GOFILE_TOKEN: ${{ inputs.gofile_token }}
         run: |
           set -euo pipefail
           mkdir -p apk

@@ -11,8 +11,6 @@ on:
         description: "Package name to launch after install"
         required: false
         default: "io.appium.android.apis"
-  push:
-    branches: [main]
 
 permissions:
   contents: read
