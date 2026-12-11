@@ -125,7 +125,10 @@ def itags(tag, log):
 
 
 def open_video(log, tag):
-    sh("adb", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", VIDEO, PKG)
+    # launch the app itself first, then hand it the deep link restricted to the package
+    sh("adb", "shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+    time.sleep(8)
+    sh("adb", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", VIDEO, "-p", PKG)
     time.sleep(14)
     ns = nodes(tag)
     shot(tag)
