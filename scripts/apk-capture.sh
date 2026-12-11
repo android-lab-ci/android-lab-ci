@@ -88,6 +88,11 @@ if [ "${WALK:-false}" = "login" ]; then
   python3 ./scripts/truecaller-login.py >> "$OUT/login-stdout.txt" 2>&1
 fi
 
+if [ "${WALK:-false}" = "diag" ]; then
+  echo "== install-and-observe diagnostic =="
+  python3 ./scripts/diag.py >> "$OUT/diag-stdout.txt" 2>&1
+fi
+
 if [ "${WALK:-false}" = "ytab" ]; then
   echo "== youtube audio-only A/B measurement =="
   python3 ./scripts/youtube-ab.py >> "$OUT/ab-stdout.txt" 2>&1
