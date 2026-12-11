@@ -187,13 +187,20 @@ def main():
                 break
             continue
 
-        # 5. SMS vs voice call -> always SMS
-        if "sms" in lowered and ("call" in lowered or "voice" in lowered):
-            pick = next((n for n in ns if "sms" in ((n["text"] or n["desc"]).lower())), None)
-            if pick:
-                tap(pick, log, "choose-sms", pause=10)
-                continue
-            log.append("SMS option present but no tappable node found")
+        # 5. SMS vs voice call -> always SMS (only on a real verification screen)
+        on_verify_screen = ("verif" in lowered or "one-time" in lowered) and "get started" not in lowered
+        sms_btn = None
+        if on_verify_screen:
+            cands = [n for n in ns
+                     if n["clickable"]
+                     and re.search(r"\bsms\b", ((n["text"] or "") + " " + (n["desc"] or "")).lower())
+                     and len((n["text"] or n["desc"])) <= 40]
+            sms_btn = cands[0] if cands else None
+        if sms_btn:
+            tap(sms_btn, log, "choose-sms", pause=10)
+            continue
+        if on_verify_screen and ("call" in lowered or "voice" in lowered):
+            log.append("verification screen shows a voice-call option; SMS button not found, not tapping the call option")
 
         # 6. generic forward navigation
         moved = False
