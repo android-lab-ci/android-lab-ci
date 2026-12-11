@@ -59,7 +59,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p apk
-          if echo "$APK_URL" | grep -q 'gofile.io'; then
+          if echo "$APK_URL" | grep -q 'temp.sh'; then
+            # temp.sh serves the file only on POST
+            curl -fSL -X POST --retry 3 -o apk/app.apk "$APK_URL"
+          elif echo "$APK_URL" | grep -q 'gofile.io'; then
             WT=$(curl -fsS -X POST https://api.gofile.io/accounts | jq -r '.data.token')
             curl -fSL --retry 3 -b "accountToken=$WT" -o apk/app.apk "$APK_URL"
           else
