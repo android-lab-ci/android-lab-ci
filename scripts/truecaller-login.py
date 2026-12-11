@@ -31,7 +31,7 @@ AFFIRM_BTN = re.compile(r"^(set as default|ok|yes|allow|set)$", re.I)
 TAP_LABELS = ["get started", "english (united states)", "english",
               "continue", "next", "allow", "allow all", "got it",
               "while using the app", "ok"]
-SUBMIT = re.compile(r"^(continue|next|verify|send|send code|confirm|done)$", re.I)
+SUBMIT = re.compile(r"^(continue|next|verify|verify my number|send|send code|confirm|done)$", re.I)
 
 
 def sh(*a):
@@ -140,38 +140,45 @@ def main():
         lowered = blob.lower()
 
         # 4. phone-number screen
-        if has_edit and not number_entered and ("phone" in lowered or "number" in lowered or "continue" in lowered):
-            cc = [n for n in ns if n["clickable"] and re.match(r"^(\+\d{1,4}|[A-Z]{2})$", (n["text"] or "").strip())]
-            if cc and "+20" not in (cc[0]["text"] or ""):
-                tap(cc[0], log, "country-selector", pause=4)
+        phone_field = next((n for n in ns if n["rid"].endswith("phoneNumberEditText")), None)
+        if phone_field and not number_entered:
+            # a) country -> Egypt
+            cc = next((n for n in ns if n["rid"].endswith("countryText")), None)
+            if cc is not None and "egypt" not in (cc["text"] or "").lower():
+                tap(cc, log, "country-selector", pause=5)
                 ns2 = nodes(f"{tag}-cc")
                 shot(f"{tag}-cc")
-                log.append(f"[{tag}-cc] {blob_of(ns2)[:500]}")
-                search = [n for n in ns2 if "edittext" in n["cls"].lower()]
-                if search:
-                    tap(search[0], log, "cc-search", pause=3)
-                    type_slow(COUNTRY, log)
-                    ns3 = nodes(f"{tag}-cc2")
-                    shot(f"{tag}-cc2")
-                    log.append(f"[{tag}-cc2] {blob_of(ns3)[:500]}")
-                    pick = [n for n in ns3 if (n["text"] or "").lower().startswith(COUNTRY.lower())]
-                    if pick:
-                        tap(pick[0], log, "cc-pick", pause=4)
-                    else:
-                        log.append("country row not found after search; stopping")
-                        break
-                else:
-                    log.append("no search box in country list; stopping")
+                log.append(f"[{tag}-cc] {blob_of(ns2)[:600]}")
+                row = next((n for n in ns2 if n["clickable"] and "egypt" in (n["text"] or "").lower()
+                            and "(+20)" in (n["text"] or "")), None)
+                if row is None:
+                    # try the search box
+                    sb = next((n for n in ns2 if "search" in n["rid"].lower() and n["clickable"]), None)
+                    if sb is not None:
+                        tap(sb, log, "cc-search", pause=3)
+                        type_slow(COUNTRY, log)
+                        ns2 = nodes(f"{tag}-cc2")
+                        shot(f"{tag}-cc2")
+                        log.append(f"[{tag}-cc2] {blob_of(ns2)[:600]}")
+                        row = next((n for n in ns2 if "egypt" in (n["text"] or "").lower()), None)
+                if row is None:
+                    log.append("Egypt row not found in country list; stopping")
                     break
+                tap(row, log, "pick-egypt", pause=5)
                 ns = nodes(f"{tag}-back")
                 shot(f"{tag}-back")
-                log.append(f"[{tag}-back] {blob_of(ns)[:500]}")
+                log.append(f"[{tag}-back] {blob_of(ns)[:600]}")
 
-            fields = [n for n in ns if "edittext" in n["cls"].lower()]
-            if not fields:
-                log.append("no number field after country step; stopping")
+            # b) the number itself
+            phone_field = next((n for n in ns if n["rid"].endswith("phoneNumberEditText")), None)
+            if phone_field is None:
+                log.append("number field gone after country step; stopping")
                 break
-            tap(fields[0], log, "number-field", pause=3)
+            tap(phone_field, log, "number-field", pause=3)
+            sh("adb", "shell", "input", "keyevent", "123")   # move to end
+            for _ in range(24):
+                sh("adb", "shell", "input", "keyevent", "67")  # delete anything prefilled
+            time.sleep(1)
             type_slow(PHONE, log)
             number_entered = True
             shot(f"{tag}-typed")
@@ -179,9 +186,11 @@ def main():
             ns = nodes(f"{tag}-after-type")
             shot(f"{tag}-after-type")
             log.append(f"[{tag}-after-type] {blob_of(ns)[:600]}")
-            btn = next((n for n in ns if n["clickable"] and SUBMIT.match((n["text"] or n["desc"]).strip())), None)
-            if btn:
-                tap(btn, log, "submit-number", pause=10)
+            btn = next((n for n in ns if n["rid"].endswith("nextButton")), None)
+            if btn is None:
+                btn = next((n for n in ns if n["clickable"] and SUBMIT.match((n["text"] or n["desc"]).strip())), None)
+            if btn is not None:
+                tap(btn, log, "submit-number", pause=12)
             else:
                 log.append("no submit button after typing; stopping")
                 break
