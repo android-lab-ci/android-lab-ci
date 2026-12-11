@@ -78,6 +78,11 @@ if [ "${WALK:-false}" = "login" ]; then
   python3 ./scripts/truecaller-login.py >> "$OUT/login-stdout.txt" 2>&1
 fi
 
+if [ "${WALK:-false}" = "skip" ]; then
+  echo "== no-login probe: is there a way past the number screen? =="
+  python3 ./scripts/truecaller-skip.py >> "$OUT/skip-stdout.txt" 2>&1
+fi
+
 if [ "${WALK:-false}" = "true" ]; then
   echo "== walking the first-run wizard =="
   python3 ./scripts/truecaller-walk.py >> "$OUT/walk-stdout.txt" 2>&1
