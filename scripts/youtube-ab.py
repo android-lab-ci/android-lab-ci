@@ -25,7 +25,11 @@ GEAR = re.compile(r"(settings|quality|more options|gear|خيارات)", re.I)
 
 
 def sh(*a):
-    return subprocess.run(a, capture_output=True, text=True)
+    r = subprocess.run(a, capture_output=True)
+    return subprocess.CompletedProcess(
+        r.args, r.returncode,
+        (r.stdout or b"").decode("utf-8", "replace"),
+        (r.stderr or b"").decode("utf-8", "replace"))
 
 
 def shb(*a):
@@ -209,6 +213,10 @@ def main():
     # also carries a stock com.google.android.youtube that must not swallow the link
     sh("adb", "shell", "pm", "disable-user", "--user", "0", "com.google.android.youtube")
     log.append("disabled stock com.google.android.youtube")
+    # the app opens https://morphe.software/... in Chrome on start; with Chrome off
+    # the intent goes nowhere and the player keeps the foreground
+    sh("adb", "shell", "pm", "disable-user", "--user", "0", "com.android.chrome")
+    log.append("disabled com.android.chrome")
     # network must actually work before we measure anything
     net_ok = False
     for attempt in range(3):
