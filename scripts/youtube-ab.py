@@ -277,6 +277,12 @@ def main():
         log.append(f"[settle{settle}] " + blob_of(sn)[:300])
         rst = next((n for n in sn if n["clickable"] and re.fullmatch(r"restart", (n["text"] or "").strip(), re.I)), None)
         ign = next((n for n in sn if n["clickable"] and re.fullmatch(r"ignore", (n["text"] or "").strip(), re.I)), None)
+        cont = next((n for n in sn if n["clickable"] and re.fullmatch(r"continue", (n["text"] or "").strip(), re.I)
+                     and re.search(r"battery|optimiz", blob_of(sn), re.I)), None)
+        if cont:
+            tap_node(cont, log, "allow-battery-optimization-change")
+            time.sleep(6)
+            continue
         if ign:
             tap_node(ign, log, "ignore-microg-warning")
             time.sleep(6)
@@ -286,6 +292,16 @@ def main():
             time.sleep(14)
             continue
         break
+
+    for redo in range(2):
+        sh("adb", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", VIDEO, "-p", PKG)
+        time.sleep(12)
+        rn = nodes(f"deeplink{redo}")
+        shot(f"deeplink{redo}")
+        rb = blob_of(rn)
+        log.append(f"[deeplink{redo}] " + rb[:400])
+        if not re.search(r"shorts.*subscriptions|home.*shorts", rb, re.I | re.S):
+            break
 
     top = sh("adb", "shell", "dumpsys", "activity", "activities").stdout
     m = re.search(r"mResumedActivity.*?(\S+/\S+)", top)
