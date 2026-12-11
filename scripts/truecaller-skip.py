@@ -124,6 +124,16 @@ def main():
                        "; ".join(f"{(c['text'] or c['desc'])}@{c['cx']},{c['cy']}" for c in cands))
             if not cands:
                 log.append("NO skip/close/back affordance on the phone-number screen")
+                # last cheap check: does BACK get us anywhere, or does the app just close?
+                for i in range(2):
+                    sh("adb", "shell", "input", "keyevent", "4")
+                    time.sleep(4)
+                    nsi = nodes(f"back{i}")
+                    shot(f"back{i}")
+                    log.append(f"[back{i}] {blob_of(nsi)[:600]}")
+                top = sh("adb", "shell", "dumpsys", "activity", "top").stdout
+                m = re.search(r"ACTIVITY (\S+)", top)
+                log.append("top activity after BACK: " + (m.group(1) if m else "unknown"))
                 break
             tap(cands[0], log, "escape-number-screen", pause=8)
             ns = nodes(f"{tag}-after")
