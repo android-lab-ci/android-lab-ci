@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 OUT = os.environ.get("OUT_DIR", "out")
 PKG = os.environ.get("YT_PACKAGE", "app.morphe.android.youtube")
-VIDEO = os.environ.get("YT_VIDEO", "https://www.youtube.com/watch?v=jfKfPfyJRdk")
+VIDEO = os.environ.get("YT_VIDEO", "https://www.youtube.com/watch?v=aqz-KE-bpKQ")
 WINDOW = int(os.environ.get("YT_WINDOW", "60"))
 
 BOT_CHECK = re.compile(r"(confirm you'?re not a bot|sign in to confirm|unusual traffic)", re.I)
@@ -281,6 +281,11 @@ def main():
                      and re.search(r"battery|optimiz", blob_of(sn), re.I)), None)
         if cont:
             tap_node(cont, log, "allow-battery-optimization-change")
+            time.sleep(6)
+            continue
+        deny = next((n for n in sn if re.fullmatch(r"deny|don'?t allow|no thanks", (n["text"] or "").strip(), re.I)), None)
+        if deny:
+            tap_node(deny, log, "deny-background-prompt")
             time.sleep(6)
             continue
         if ign:
