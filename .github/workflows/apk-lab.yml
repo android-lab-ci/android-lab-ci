@@ -1,0 +1,97 @@
+name: apk-lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct APK URL (gofile file URL works with the cookie step)"
+        required: true
+      apk_md5:
+        description: "Expected md5 (empty = skip check)"
+        required: false
+        default: ""
+      apk_size:
+        description: "Expected size in bytes (empty = skip check)"
+        required: false
+        default: ""
+      package_name:
+        description: "Package to launch"
+        required: true
+        default: "com.truecaller"
+      wait_seconds:
+        description: "Seconds to wait after launch before capturing"
+        required: false
+        default: "45"
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download APK
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p apk
+          if echo "$APK_URL" | grep -q 'gofile.io'; then
+            WT=$(curl -fsS -X POST https://api.gofile.io/accounts | jq -r '.data.token')
+            curl -fSL --retry 3 -b "accountToken=$WT" -o apk/app.apk "$APK_URL"
+          else
+            curl -fSL --retry 3 -o apk/app.apk "$APK_URL"
+          fi
+          ls -l apk/app.apk
+
+      - name: Verify APK
+        env:
+          APK_MD5: ${{ inputs.apk_md5 }}
+          APK_SIZE: ${{ inputs.apk_size }}
+        run: |
+          set -euo pipefail
+          SIZE=$(stat -c%s apk/app.apk)
+          MD5=$(md5sum apk/app.apk | cut -d' ' -f1)
+          echo "size=$SIZE md5=$MD5"
+          if [ -n "$APK_SIZE" ] && [ "$SIZE" != "$APK_SIZE" ]; then
+            echo "SIZE MISMATCH: expected $APK_SIZE got $SIZE"; exit 1
+          fi
+          if [ -n "$APK_MD5" ] && [ "$MD5" != "$APK_MD5" ]; then
+            echo "MD5 MISMATCH: expected $APK_MD5 got $MD5"; exit 1
+          fi
+          echo "APK OK"
+
+      - name: Boot emulator, seed data, install and capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash ./scripts/apk-capture.sh
+        env:
+          APK_PATH: apk/app.apk
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          WAIT_SECONDS: ${{ inputs.wait_seconds }}
+          OUT_DIR: out
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk-evidence
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
