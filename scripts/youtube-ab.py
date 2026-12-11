@@ -15,7 +15,7 @@ import json, os, re, subprocess, time
 import xml.etree.ElementTree as ET
 
 OUT = os.environ.get("OUT_DIR", "out")
-PKG = os.environ.get("YT_PACKAGE", "com.google.android.youtube")
+PKG = os.environ.get("YT_PACKAGE", "app.morphe.android.youtube")
 VIDEO = os.environ.get("YT_VIDEO", "https://www.youtube.com/watch?v=jfKfPfyJRdk")
 WINDOW = int(os.environ.get("YT_WINDOW", "60"))
 
@@ -189,6 +189,22 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     log = []
     res = {"video": VIDEO, "package": PKG, "window": WINDOW}
+
+    # the modded build ships as app.morphe.android.youtube; the google_apis image
+    # also carries a stock com.google.android.youtube that must not swallow the link
+    sh("adb", "shell", "pm", "disable-user", "--user", "0", "com.google.android.youtube")
+    log.append("disabled stock com.google.android.youtube")
+    sh("adb", "root")
+    time.sleep(3)
+    for sysctl in ("net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1"):
+        r = sh("adb", "shell", "sysctl", "-w", sysctl)
+        log.append(f"sysctl {sysctl}: {r.stdout.strip() or r.stderr.strip()}")
+    log.append("ipv6 addrs: " + sh("adb", "shell", "ip", "-6", "addr", "show").stdout.replace("\n", " ")[:300])
+
+    ping4 = sh("adb", "shell", "ping", "-c", "2", "-W", "3", "8.8.8.8").stdout
+    log.append("ping 8.8.8.8: " + ping4.replace("\n", " ")[:200])
+    pingd = sh("adb", "shell", "ping", "-c", "2", "-W", "3", "www.youtube.com").stdout
+    log.append("ping www.youtube.com: " + pingd.replace("\n", " ")[:200])
 
     sh("adb", "logcat", "-c")
     time.sleep(2)
