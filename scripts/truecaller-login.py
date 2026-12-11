@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Drive Truecaller's first-run wizard to the phone-number screen, enter the
-given number with country code +20, request SMS verification, and STOP at the
-code-entry screen. Never types a code, never accepts terms."""
+"""Wizard -> country Egypt -> phone number -> SMS -> STOP at code entry.
+
+Taps only navigation/system buttons. Never types a code, never accepts a
+consent checkbox. Every step is screenshotted and its UI text logged.
+"""
 import os, re, subprocess, time
 import xml.etree.ElementTree as ET
 
@@ -10,9 +12,11 @@ PKG = os.environ.get("PACKAGE_NAME", "com.truecaller")
 PHONE = os.environ.get("PHONE_NATIONAL", "1201353906")
 COUNTRY = os.environ.get("PHONE_COUNTRY", "Egypt")
 
-STOP_RE = [r"enter the code", r"verification code", r"we sent", r"enter code",
-           r"6-digit", r"digits"]
-CONSENT_RE = [r"\bagree\b", r"\baccept\b", r"i consent", r"terms of service"]
+CODE_RE = re.compile(r"(enter the code|verification code|we sent|enter code|resend|\d-digit|digit code)", re.I)
+CONSENT_BTN = re.compile(r"^(i agree|agree|accept|accept all|i accept)$", re.I)
+TAP_LABELS = ["get started", "english", "english (united states)", "set as default",
+              "continue", "next", "allow", "allow all", "got it", "ok", "while using the app"]
+SUBMIT = re.compile(r"^(continue|next|verify|send|confirm|done)$", re.I)
 
 
 def sh(*a):
@@ -21,6 +25,11 @@ def sh(*a):
 
 def shb(*a):
     return subprocess.run(a, capture_output=True).stdout
+
+
+def shot(tag):
+    with open(f"{OUT}/login-{tag}.png", "wb") as f:
+        f.write(shb("adb", "exec-out", "screencap", "-p"))
 
 
 def nodes(tag):
@@ -35,8 +44,7 @@ def nodes(tag):
         return []
     out = []
     for n in root.iter("node"):
-        b = n.get("bounds") or ""
-        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b)
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds") or "")
         if not m:
             continue
         x1, y1, x2, y2 = map(int, m.groups())
@@ -51,13 +59,12 @@ def nodes(tag):
     return out
 
 
-def shot(tag):
-    with open(f"{OUT}/login-{tag}.png", "wb") as f:
-        f.write(shb("adb", "exec-out", "screencap", "-p"))
+def blob_of(ns):
+    return " | ".join(x for x in ((n["text"] or n["desc"]) for n in ns) if x)
 
 
-def tap(n, log, tag, pause=4):
-    log.append(f"tap {n['text'] or n['desc'] or n['cls']} @ {n['cx']},{n['cy']}")
+def tap(n, log, pause=4):
+    log.append(f"tap '{n['text'] or n['desc'] or n['cls']}' @ {n['cx']},{n['cy']}")
     sh("adb", "shell", "input", "tap", str(n["cx"]), str(n["cy"]))
     time.sleep(pause)
 
@@ -65,116 +72,109 @@ def tap(n, log, tag, pause=4):
 def main():
     os.makedirs(OUT, exist_ok=True)
     log = []
+    number_entered = False
     sh("adb", "shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
     time.sleep(12)
 
-    # Phase 1: wizard
-    for step in range(8):
-        ns = nodes(f"w{step}")
-        blob = " | ".join((n["text"] or n["desc"]) for n in ns).lower()
-        shot(f"w{step}")
-        log.append(f"[wizard {step}] {blob[:800]}")
-        if any(re.search(p, blob) for p in CONSENT_RE):
-            log.append("STOP: consent screen in wizard")
+    for step in range(16):
+        tag = f"s{step:02d}"
+        ns = nodes(tag)
+        shot(tag)
+        blob = blob_of(ns)
+        log.append(f"[{tag}] {blob[:700]}")
+
+        if CODE_RE.search(blob):
+            log.append("STOP: code-entry screen reached")
             break
-        if "phone" in blob or "sign in" in blob:
-            log.append("reached phone/sign-in area")
+
+        # consent button present -> stop, never accept
+        cons = [n for n in ns if n["clickable"] and CONSENT_BTN.match((n["text"] or n["desc"]).strip())]
+        if cons:
+            log.append("STOP: consent button present, not tapping it")
             break
+
+        has_edit = any("edittext" in n["cls"].lower() for n in ns)
+        lowered = blob.lower()
+
+        # phone screen with an empty number field
+        if has_edit and not number_entered and ("phone" in lowered or "number" in lowered or "continue" in lowered):
+            # country selector first
+            cc = [n for n in ns if n["clickable"] and re.match(r"^(\+\d{1,4}|[A-Z]{2})$", (n["text"] or "").strip())]
+            if cc and "+20" not in (cc[0]["text"] or ""):
+                tap(cc[0], log, "cc", pause=3)
+                ns2 = nodes(f"{tag}-cc")
+                shot(f"{tag}-cc")
+                log.append(f"[{tag}-cc] {blob_of(ns2)[:400]}")
+                search = [n for n in ns2 if "edittext" in n["cls"].lower()]
+                if search:
+                    tap(search[0], log, "cc-search", pause=2)
+                    sh("adb", "shell", "input", "text", COUNTRY)
+                    time.sleep(3)
+                    ns3 = nodes(f"{tag}-cc2")
+                    shot(f"{tag}-cc2")
+                    pick = [n for n in ns3 if (n["text"] or "").lower().startswith(COUNTRY.lower())]
+                    if pick:
+                        tap(pick[0], log, "cc-pick", pause=3)
+                    else:
+                        log.append("country row not found after search")
+                        break
+                else:
+                    log.append("no search box in country list")
+                    break
+                ns = nodes(f"{tag}-back")
+                shot(f"{tag}-back")
+                log.append(f"[{tag}-back] {blob_of(ns)[:400]}")
+
+            fields = [n for n in ns if "edittext" in n["cls"].lower()]
+            if not fields:
+                log.append("no number field after country step")
+                break
+            tap(fields[0], log, "num-field", pause=2)
+            sh("adb", "shell", "input", "text", PHONE)
+            number_entered = True
+            time.sleep(3)
+            shot(f"{tag}-typed")
+            log.append(f"typed national number {PHONE}")
+            ns = nodes(f"{tag}-after-type")
+            shot(f"{tag}-after-type")
+            log.append(f"[{tag}-after-type] {blob_of(ns)[:500]}")
+            btn = next((n for n in ns if n["clickable"] and SUBMIT.match((n["text"] or n["desc"]).strip())), None)
+            if btn:
+                tap(btn, log, "submit", pause=8)
+            else:
+                log.append("no submit button after typing")
+                break
+            continue
+
+        # SMS vs voice choice
+        if "sms" in lowered and ("call" in lowered or "voice" in lowered):
+            pick = next((n for n in ns if "sms" in ((n["text"] or n["desc"]).lower())), None)
+            if pick:
+                tap(pick, log, "sms", pause=6)
+                continue
+
+        # generic navigation
         moved = False
-        for want in ["get started", "english", "continue", "next", "got it", "allow"]:
+        for want in TAP_LABELS:
             for n in ns:
                 lab = (n["text"] or n["desc"]).strip().lower()
-                if lab == want:
-                    tap(n, log, f"w{step}"); moved = True; break
+                if n["clickable"] and (lab == want or lab.startswith(want)):
+                    tap(n, log, f"{tag}-tap")
+                    moved = True
+                    break
             if moved:
                 break
         if not moved:
-            log.append("no wizard button; stopping phase 1")
+            log.append("no known action; stopping")
             break
 
-    # Phase 2: country
-    ns = nodes("p0")
-    blob = " | ".join((n["text"] or n["desc"]) for n in ns).lower()
-    log.append(f"[phone screen] {blob[:800]}")
-    shot("p0")
-
-    cc = [n for n in ns if n["clickable"] and re.match(r"^(\+\d{1,4}|[A-Z]{2})$", (n["text"] or "").strip())]
-    if cc:
-        tap(cc[0], log, "cc")
-        time.sleep(2)
-        ns2 = nodes("cc-list")
-        blob2 = " | ".join((n["text"] or n["desc"]) for n in ns2).lower()
-        log.append(f"[country list] {blob2[:600]}")
-        shot("cc-list")
-        search = [n for n in ns2 if "edittext" in n["cls"].lower()]
-        if search:
-            tap(search[0], log, "cc-search", pause=2)
-            sh("adb", "shell", "input", "text", COUNTRY)
-            time.sleep(3)
-            ns3 = nodes("cc-search")
-            shot("cc-search")
-            pick = [n for n in ns3 if (n["text"] or "").lower().startswith(COUNTRY.lower())]
-            if pick:
-                tap(pick[0], log, "cc-pick")
-            else:
-                log.append("no Egypt row after search")
-        else:
-            log.append("no search field in country list")
-    else:
-        log.append("no country selector found; assuming default")
-
-    # Phase 3: number field
-    ns = nodes("p1")
-    shot("p1")
-    blob = " | ".join((n["text"] or n["desc"]) for n in ns).lower()
-    log.append(f"[after country] {blob[:600]}")
-    fields = [n for n in ns if "edittext" in n["cls"].lower()]
-    if fields:
-        tap(fields[0], log, "num-field", pause=2)
-        sh("adb", "shell", "input", "text", PHONE)
-        time.sleep(3)
-        shot("num-entered")
-        log.append(f"typed national number {PHONE}")
-    else:
-        log.append("no edit field found for the number")
-
-    # Phase 4: submit
-    ns = nodes("p2")
-    shot("p2")
-    btn = None
-    for want in ["continue", "next", "verify", "get started", "send", "confirm"]:
-        for n in ns:
-            lab = (n["text"] or n["desc"]).strip().lower()
-            if lab == want or lab.startswith(want):
-                btn = n; break
-        if btn:
-            break
-    if btn:
-        tap(btn, log, "submit", pause=8)
-    else:
-        log.append("no submit button found")
-
-    # Phase 5: SMS choice if offered
-    ns = nodes("p3")
-    shot("p3")
-    blob = " | ".join((n["text"] or n["desc"]) for n in ns).lower()
-    log.append(f"[after submit] {blob[:800]}")
-    if "sms" in blob and ("call" in blob or "voice" in blob):
-        for n in ns:
-            lab = (n["text"] or n["desc"]).lower()
-            if "sms" in lab or "text message" in lab:
-                tap(n, log, "sms-choice", pause=6); break
-
-    # Phase 6: final state
     ns = nodes("final")
     shot("final")
-    blob = " | ".join((n["text"] or n["desc"]) for n in ns if (n["text"] or n["desc"]))
-    log.append(f"[final] {blob[:1200]}")
-
+    final = blob_of(ns)
     with open(f"{OUT}/login-log.txt", "w") as f:
         f.write("\n".join(log))
     with open(f"{OUT}/login-final-ui.txt", "w") as f:
-        f.write(blob)
+        f.write(final)
     with open(f"{OUT}/login-dumpsys-top.txt", "wb") as f:
         f.write(sh("adb", "shell", "dumpsys", "activity", "top").stdout.encode())
     with open(f"{OUT}/logcat.txt", "wb") as f:
