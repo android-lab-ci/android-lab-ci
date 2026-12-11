@@ -1,0 +1,63 @@
+name: android-emulator
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "URL of an APK to install (optional)"
+        required: false
+        default: ""
+      package_name:
+        description: "Package name to launch after install"
+        required: false
+        default: "io.appium.android.apis"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download APK (only when apk_url is set)
+        if: ${{ inputs.apk_url != '' }}
+        run: |
+          mkdir -p apk
+          curl -fL --retry 3 -o apk/app.apk "${{ inputs.apk_url }}"
+          ls -l apk/app.apk
+
+      - name: Boot emulator and capture evidence
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash ./scripts/capture.sh
+        env:
+          APK_PATH: ${{ inputs.apk_url != '' && 'apk/app.apk' || '' }}
+          PACKAGE_NAME: ${{ inputs.package_name || 'io.appium.android.apis' }}
+          OUT_DIR: out
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulator-evidence
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
