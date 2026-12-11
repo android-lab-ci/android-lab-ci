@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 """Wizard -> country Egypt -> phone number -> SMS -> STOP at code entry.
 
-Taps only navigation/system buttons. Never types a code, never accepts a
-consent checkbox. Every step is screenshotted and its UI text logged.
+Rules baked in:
+  * The welcome-screen footer ("By tapping 'Get started', you accept our
+    Terms...") is caption text, NOT a consent gate. We tap Get started past it.
+  * The system dialog "Set Truecaller as your default caller ID & spam app?"
+    is DECLINED (No / Not now / Cancel, else BACK). The emulator's default
+    dialer is never changed.
+  * A real in-app consent button (Agree / Accept / I agree) is never tapped:
+    we stop and log it instead.
+  * No verification code is ever typed.
 """
 import os, re, subprocess, time
 import xml.etree.ElementTree as ET
@@ -12,11 +19,19 @@ PKG = os.environ.get("PACKAGE_NAME", "com.truecaller")
 PHONE = os.environ.get("PHONE_NATIONAL", "1201353906")
 COUNTRY = os.environ.get("PHONE_COUNTRY", "Egypt")
 
-CODE_RE = re.compile(r"(enter the code|verification code|we sent|enter code|resend|\d-digit|digit code)", re.I)
+# a genuine code-entry screen: asks for the code / offers a resend
+CODE_SCREEN = re.compile(r"(enter the \d+[- ]?digit code|enter the code|enter code|"
+                         r"resend (code|sms)|didn'?t get the code|\d-digit code)", re.I)
 CONSENT_BTN = re.compile(r"^(i agree|agree|accept|accept all|i accept)$", re.I)
-TAP_LABELS = ["get started", "english", "english (united states)", "set as default",
-              "continue", "next", "allow", "allow all", "got it", "ok", "while using the app"]
-SUBMIT = re.compile(r"^(continue|next|verify|send|confirm|done)$", re.I)
+# system default-app dialog
+DEFAULT_Q = re.compile(r"(as your default|default caller id|default phone app)", re.I)
+DECLINE_BTN = re.compile(r"^(no|not now|cancel|deny|no thanks|no, thanks|skip)$", re.I)
+AFFIRM_BTN = re.compile(r"^(set as default|ok|yes|allow|set)$", re.I)
+
+TAP_LABELS = ["get started", "english (united states)", "english",
+              "continue", "next", "allow", "allow all", "got it",
+              "while using the app", "ok"]
+SUBMIT = re.compile(r"^(continue|next|verify|send|send code|confirm|done)$", re.I)
 
 
 def sh(*a):
@@ -63,10 +78,33 @@ def blob_of(ns):
     return " | ".join(x for x in ((n["text"] or n["desc"]) for n in ns) if x)
 
 
-def tap(n, log, pause=4):
-    log.append(f"tap '{n['text'] or n['desc'] or n['cls']}' @ {n['cx']},{n['cy']}")
+def tap(n, log, label="", pause=4):
+    log.append(f"tap {label or ''} '{n['text'] or n['desc'] or n['cls']}' @ {n['cx']},{n['cy']}")
     sh("adb", "shell", "input", "tap", str(n["cx"]), str(n["cy"]))
     time.sleep(pause)
+
+
+def type_slow(s, log):
+    log.append(f"typing {len(s)} chars one by one")
+    for ch in s:
+        sh("adb", "shell", "input", "text", ch)
+        time.sleep(0.35)
+    time.sleep(1)
+
+
+def dismiss_default_dialog(ns, log):
+    """If the system 'set as default caller ID' dialog is up, decline it."""
+    blob = blob_of(ns)
+    if not DEFAULT_Q.search(blob):
+        return False
+    neg = next((n for n in ns if n["clickable"] and DECLINE_BTN.match((n["text"] or n["desc"]).strip())), None)
+    if neg:
+        tap(neg, log, "decline-default", pause=4)
+    else:
+        log.append("default-app dialog has no negative button; pressing BACK")
+        sh("adb", "shell", "input", "keyevent", "4")
+        time.sleep(3)
+    return True
 
 
 def main():
@@ -74,92 +112,96 @@ def main():
     log = []
     number_entered = False
     sh("adb", "shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-    time.sleep(12)
+    time.sleep(15)
 
-    for step in range(16):
+    for step in range(20):
         tag = f"s{step:02d}"
         ns = nodes(tag)
         shot(tag)
         blob = blob_of(ns)
-        log.append(f"[{tag}] {blob[:700]}")
+        log.append(f"[{tag}] {blob[:800]}")
 
-        if CODE_RE.search(blob):
+        # 1. system default-app dialog -> always decline
+        if dismiss_default_dialog(ns, log):
+            continue
+
+        # 2. genuine code-entry screen -> stop here
+        if CODE_SCREEN.search(blob):
             log.append("STOP: code-entry screen reached")
             break
 
-        # consent button present -> stop, never accept
+        # 3. real consent button -> stop, never accept
         cons = [n for n in ns if n["clickable"] and CONSENT_BTN.match((n["text"] or n["desc"]).strip())]
         if cons:
-            log.append("STOP: consent button present, not tapping it")
+            log.append("STOP: in-app consent button present, not tapping it: " + (cons[0]["text"] or cons[0]["desc"]))
             break
 
         has_edit = any("edittext" in n["cls"].lower() for n in ns)
         lowered = blob.lower()
 
-        # phone screen with an empty number field
+        # 4. phone-number screen
         if has_edit and not number_entered and ("phone" in lowered or "number" in lowered or "continue" in lowered):
-            # country selector first
             cc = [n for n in ns if n["clickable"] and re.match(r"^(\+\d{1,4}|[A-Z]{2})$", (n["text"] or "").strip())]
             if cc and "+20" not in (cc[0]["text"] or ""):
-                tap(cc[0], log, "cc", pause=3)
+                tap(cc[0], log, "country-selector", pause=4)
                 ns2 = nodes(f"{tag}-cc")
                 shot(f"{tag}-cc")
-                log.append(f"[{tag}-cc] {blob_of(ns2)[:400]}")
+                log.append(f"[{tag}-cc] {blob_of(ns2)[:500]}")
                 search = [n for n in ns2 if "edittext" in n["cls"].lower()]
                 if search:
-                    tap(search[0], log, "cc-search", pause=2)
-                    sh("adb", "shell", "input", "text", COUNTRY)
-                    time.sleep(3)
+                    tap(search[0], log, "cc-search", pause=3)
+                    type_slow(COUNTRY, log)
                     ns3 = nodes(f"{tag}-cc2")
                     shot(f"{tag}-cc2")
+                    log.append(f"[{tag}-cc2] {blob_of(ns3)[:500]}")
                     pick = [n for n in ns3 if (n["text"] or "").lower().startswith(COUNTRY.lower())]
                     if pick:
-                        tap(pick[0], log, "cc-pick", pause=3)
+                        tap(pick[0], log, "cc-pick", pause=4)
                     else:
-                        log.append("country row not found after search")
+                        log.append("country row not found after search; stopping")
                         break
                 else:
-                    log.append("no search box in country list")
+                    log.append("no search box in country list; stopping")
                     break
                 ns = nodes(f"{tag}-back")
                 shot(f"{tag}-back")
-                log.append(f"[{tag}-back] {blob_of(ns)[:400]}")
+                log.append(f"[{tag}-back] {blob_of(ns)[:500]}")
 
             fields = [n for n in ns if "edittext" in n["cls"].lower()]
             if not fields:
-                log.append("no number field after country step")
+                log.append("no number field after country step; stopping")
                 break
-            tap(fields[0], log, "num-field", pause=2)
-            sh("adb", "shell", "input", "text", PHONE)
+            tap(fields[0], log, "number-field", pause=3)
+            type_slow(PHONE, log)
             number_entered = True
-            time.sleep(3)
             shot(f"{tag}-typed")
             log.append(f"typed national number {PHONE}")
             ns = nodes(f"{tag}-after-type")
             shot(f"{tag}-after-type")
-            log.append(f"[{tag}-after-type] {blob_of(ns)[:500]}")
+            log.append(f"[{tag}-after-type] {blob_of(ns)[:600]}")
             btn = next((n for n in ns if n["clickable"] and SUBMIT.match((n["text"] or n["desc"]).strip())), None)
             if btn:
-                tap(btn, log, "submit", pause=8)
+                tap(btn, log, "submit-number", pause=10)
             else:
-                log.append("no submit button after typing")
+                log.append("no submit button after typing; stopping")
                 break
             continue
 
-        # SMS vs voice choice
+        # 5. SMS vs voice call -> always SMS
         if "sms" in lowered and ("call" in lowered or "voice" in lowered):
             pick = next((n for n in ns if "sms" in ((n["text"] or n["desc"]).lower())), None)
             if pick:
-                tap(pick, log, "sms", pause=6)
+                tap(pick, log, "choose-sms", pause=10)
                 continue
+            log.append("SMS option present but no tappable node found")
 
-        # generic navigation
+        # 6. generic forward navigation
         moved = False
         for want in TAP_LABELS:
             for n in ns:
                 lab = (n["text"] or n["desc"]).strip().lower()
                 if n["clickable"] and (lab == want or lab.startswith(want)):
-                    tap(n, log, f"{tag}-tap")
+                    tap(n, log, f"{tag}-nav", pause=5)
                     moved = True
                     break
             if moved:
@@ -168,6 +210,7 @@ def main():
             log.append("no known action; stopping")
             break
 
+    time.sleep(3)
     ns = nodes("final")
     shot("final")
     final = blob_of(ns)
