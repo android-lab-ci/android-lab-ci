@@ -143,6 +143,21 @@ def open_video(log, tag):
             time.sleep(6)
             ns = nodes(tag + "-consent")
             shot(tag + "-consent")
+    # the app opens https://morphe.software/... in Chrome; keep our app in front
+    for guard in range(2):
+        top = sh("adb", "shell", "dumpsys", "activity", "activities").stdout
+        m = re.search(r"mResumedActivity.*?(\S+/\S+)", top)
+        current = m.group(1) if m else "unknown"
+        log.append(f"foreground after launch: {current}")
+        if PKG in current:
+            break
+        sh("adb", "shell", "am", "force-stop", "com.android.chrome")
+        time.sleep(2)
+        sh("adb", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", VIDEO, "-p", PKG)
+        time.sleep(10)
+        ns = nodes(tag + f"-regain{guard}")
+        shot(tag + f"-regain{guard}")
+
     play = next((n for n in ns if re.search(r"^play( video)?$", (n["text"] or n["desc"]).strip(), re.I)), None)
     if play:
         tap_node(play, log, "play")
@@ -194,17 +209,31 @@ def main():
     # also carries a stock com.google.android.youtube that must not swallow the link
     sh("adb", "shell", "pm", "disable-user", "--user", "0", "com.google.android.youtube")
     log.append("disabled stock com.google.android.youtube")
-    sh("adb", "root")
-    time.sleep(3)
-    for sysctl in ("net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1"):
-        r = sh("adb", "shell", "sysctl", "-w", sysctl)
-        log.append(f"sysctl {sysctl}: {r.stdout.strip() or r.stderr.strip()}")
-    log.append("ipv6 addrs: " + sh("adb", "shell", "ip", "-6", "addr", "show").stdout.replace("\n", " ")[:300])
-
-    ping4 = sh("adb", "shell", "ping", "-c", "2", "-W", "3", "8.8.8.8").stdout
-    log.append("ping 8.8.8.8: " + ping4.replace("\n", " ")[:200])
-    pingd = sh("adb", "shell", "ping", "-c", "2", "-W", "3", "www.youtube.com").stdout
-    log.append("ping www.youtube.com: " + pingd.replace("\n", " ")[:200])
+    # network must actually work before we measure anything
+    net_ok = False
+    for attempt in range(3):
+        probe = sh("adb", "shell",
+                   "toybox wget -q -O - http://clients3.google.com/generate_204 2>&1 | head -c 200")
+        out = (probe.stdout or "").strip()
+        log.append(f"http probe attempt {attempt + 1}: rc={probe.returncode} out={out[:120]!r}")
+        if probe.returncode == 0 and ("204" in out or out == ""):
+            net_ok = True
+            break
+        sh("adb", "shell", "svc", "wifi", "enable")
+        time.sleep(10)
+    if not net_ok:
+        nc = sh("adb", "shell",
+                "printf 'GET /generate_204 HTTP/1.0\\r\\nHost: clients3.google.com\\r\\n\\r\\n' | nc clients3.google.com 80")
+        log.append("nc fallback: " + (nc.stdout or nc.stderr or "")[:200].replace("\n", " "))
+        net_ok = "204" in (nc.stdout or "")
+    log.append(f"network_ok={net_ok}")
+    log.append("ip route: " + sh("adb", "shell", "ip", "route").stdout.replace("\n", " ")[:300])
+    if not net_ok:
+        with open(f"{OUT}/yt-ab.json", "w") as f:
+            json.dump({"network_ok": False, "note": "no working HTTP from the emulator"}, f, indent=2)
+        with open(f"{OUT}/ab-log.txt", "w") as f:
+            f.write("\n".join(log))
+        return
 
     sh("adb", "logcat", "-c")
     time.sleep(2)
