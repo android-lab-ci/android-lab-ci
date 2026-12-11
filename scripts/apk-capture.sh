@@ -73,6 +73,11 @@ for s in 10 25 "$WAIT"; do
   echo "captured at ${s}s"
 done
 
+if [ "${WALK:-false}" = "true" ]; then
+  echo "== walking the first-run wizard =="
+  python3 ./scripts/truecaller-walk.py >> "$OUT/walk-stdout.txt" 2>&1
+fi
+
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
 adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
 adb shell dumpsys activity activities > "$OUT/dumpsys-activity.txt" 2>&1
