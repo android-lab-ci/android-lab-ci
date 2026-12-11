@@ -55,6 +55,14 @@ done
 adb shell content query --uri content://call_log/calls --projection number:type:name 2>/dev/null | head -20 > "$OUT/call-log-query.txt"
 adb shell content query --uri content://com.android.contacts/data --projection data1:mimetype 2>/dev/null | head -30 > "$OUT/contacts-query.txt"
 
+# ---- install microg first when supplied ----
+if [ -n "${MICROG_APK:-}" ] && [ -f "${MICROG_APK}" ]; then
+  echo "== install microg =="
+  adb install -r -g "$MICROG_APK" > "$OUT/install-microg.txt" 2>&1
+  echo "microg install exit code: $?" >> "$OUT/install-microg.txt"
+  adb shell pm list packages | grep -iE "microg|gms" >> "$OUT/install-microg.txt" 2>&1
+fi
+
 # ---- install ----
 echo "== install apk =="
 adb logcat -c || true

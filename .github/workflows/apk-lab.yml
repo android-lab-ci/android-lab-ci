@@ -30,6 +30,10 @@ on:
         description: "Emulator API level (30+ has ARM translation)"
         required: false
         default: "33"
+      microg_url:
+        description: "Optional MicroG APK URL, installed before the main APK"
+        required: false
+        default: ""
       gofile_token:
         description: "Optional gofile guest account token (skips account creation)"
         required: false
@@ -70,6 +74,15 @@ jobs:
           fi
           ls -l apk/app.apk
 
+      - name: Download MicroG (optional)
+        if: inputs.microg_url != ''
+        env:
+          MICROG_URL: ${{ inputs.microg_url }}
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 3 -o apk/microg.apk "$MICROG_URL"
+          ls -l apk/microg.apk
+
       - name: Verify APK
         env:
           APK_MD5: ${{ inputs.apk_md5 }}
@@ -105,6 +118,7 @@ jobs:
           PHONE_NATIONAL: "1201353906"
           PHONE_COUNTRY: "Egypt"
           OUT_DIR: out
+          MICROG_APK: apk/microg.apk
 
       - name: Upload evidence
         if: always()
