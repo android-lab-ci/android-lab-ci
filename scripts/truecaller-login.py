@@ -19,6 +19,10 @@ def sh(*a):
     return subprocess.run(a, capture_output=True, text=True)
 
 
+def shb(*a):
+    return subprocess.run(a, capture_output=True).stdout
+
+
 def nodes(tag):
     sh("adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml")
     sh("adb", "pull", "/sdcard/ui.xml", f"{OUT}/ui-{tag}.xml")
@@ -48,9 +52,8 @@ def nodes(tag):
 
 
 def shot(tag):
-    r = sh("adb", "exec-out", "screencap", "-p")
     with open(f"{OUT}/login-{tag}.png", "wb") as f:
-        f.write(r.stdout.encode("latin-1", "ignore"))
+        f.write(shb("adb", "exec-out", "screencap", "-p"))
 
 
 def tap(n, log, tag, pause=4):

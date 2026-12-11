@@ -58,7 +58,7 @@ def dump_ui(tag):
 
 def screen(tag):
     with open(os.path.join(OUT, f"walk-{tag}.png"), "wb") as f:
-        f.write(sh("adb", "exec-out", "screencap", "-p").stdout.encode("latin-1", "ignore"))
+        f.write(shb("adb", "exec-out", "screencap", "-p"))
 
 
 def main():
