@@ -6,6 +6,10 @@ on:
       apk_url:
         description: "Direct APK URL (gofile file URL works with the cookie step)"
         required: true
+      apk_b64:
+        description: "Optional base64 of a small APK; used instead of downloading apk_url"
+        required: false
+        default: ""
       apk_md5:
         description: "Expected md5 (empty = skip check)"
         required: false
@@ -63,11 +67,14 @@ jobs:
       - name: Download APK
         env:
           APK_URL: ${{ inputs.apk_url }}
+          APK_B64: ${{ inputs.apk_b64 }}
           GOFILE_TOKEN: ${{ inputs.gofile_token }}
         run: |
           set -euo pipefail
           mkdir -p apk
-          if echo "$APK_URL" | grep -q 'temp.sh'; then
+          if [ -n "${APK_B64:-}" ]; then
+            printf '%s' "$APK_B64" | base64 -d > apk/app.apk
+          elif echo "$APK_URL" | grep -q 'temp.sh'; then
             # temp.sh serves the file only on POST
             curl -fSL -X POST --retry 3 -o apk/app.apk "$APK_URL"
           elif echo "$APK_URL" | grep -q 'gofile.io'; then
