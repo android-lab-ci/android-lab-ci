@@ -276,6 +276,11 @@ def main():
         shot(f"settle{settle}")
         log.append(f"[settle{settle}] " + blob_of(sn)[:300])
         rst = next((n for n in sn if n["clickable"] and re.fullmatch(r"restart", (n["text"] or "").strip(), re.I)), None)
+        ign = next((n for n in sn if n["clickable"] and re.fullmatch(r"ignore", (n["text"] or "").strip(), re.I)), None)
+        if ign:
+            tap_node(ign, log, "ignore-microg-warning")
+            time.sleep(6)
+            continue
         if rst:
             tap_node(rst, log, "restart-app")
             time.sleep(14)
