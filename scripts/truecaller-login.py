@@ -30,7 +30,7 @@ AFFIRM_BTN = re.compile(r"^(set as default|ok|yes|allow|set)$", re.I)
 
 TAP_LABELS = ["get started", "english (united states)", "english",
               "continue", "next", "allow", "allow all", "got it",
-              "while using the app", "ok"]
+              "while using the app", "yes", "ok"]
 SUBMIT = re.compile(r"^(continue|next|verify|verify my number|send|send code|confirm|done)$", re.I)
 
 
