@@ -73,6 +73,11 @@ for s in 10 25 "$WAIT"; do
   echo "captured at ${s}s"
 done
 
+if [ "${WALK:-false}" = "login" ]; then
+  echo "== login flow: wizard -> number -> SMS -> stop at code entry =="
+  python3 ./scripts/truecaller-login.py >> "$OUT/login-stdout.txt" 2>&1
+fi
+
 if [ "${WALK:-false}" = "true" ]; then
   echo "== walking the first-run wizard =="
   python3 ./scripts/truecaller-walk.py >> "$OUT/walk-stdout.txt" 2>&1

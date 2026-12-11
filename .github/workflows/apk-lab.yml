@@ -99,6 +99,8 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           WAIT_SECONDS: ${{ inputs.wait_seconds }}
           WALK: ${{ inputs.walk }}
+          PHONE_NATIONAL: "1201353906"
+          PHONE_COUNTRY: "Egypt"
           OUT_DIR: out
 
       - name: Upload evidence
