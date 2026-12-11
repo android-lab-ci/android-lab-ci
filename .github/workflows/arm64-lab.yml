@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   arm64:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - name: Checkout
