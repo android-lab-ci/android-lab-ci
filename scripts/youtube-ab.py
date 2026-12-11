@@ -270,6 +270,18 @@ def main():
             f.write("\n".join(log))
         return
 
+    top = sh("adb", "shell", "dumpsys", "activity", "activities").stdout
+    m = re.search(r"mResumedActivity.*?(\S+/\S+)", top)
+    if not m or PKG not in m.group(1):
+        log.append(f"ABORT: player never reached the foreground (top={m.group(1) if m else 'unknown'})")
+        with open(f"{OUT}/ab-logcat-at-abort.txt", "wb") as f:
+            f.write(shb("adb", "logcat", "-d", "-v", "threadtime"))
+        with open(f"{OUT}/ab-log.txt", "w") as f:
+            f.write("\n".join(log))
+        with open(f"{OUT}/yt-ab.json", "w") as f:
+            json.dump({"player_foreground": False, "log": log[-6:]}, f, indent=2)
+        return
+
     time.sleep(8)
     res["baseline"] = measure("baseline", WINDOW, log)
     res["baseline_itags"] = itags("baseline", log)
