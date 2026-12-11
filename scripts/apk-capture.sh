@@ -58,6 +58,8 @@ adb shell content query --uri content://com.android.contacts/data --projection d
 # ---- install microg first when supplied ----
 if [ -n "${MICROG_APK:-}" ] && [ -f "${MICROG_APK}" ]; then
   echo "== install microg =="
+  adb uninstall app.revanced.android.gms >> "$OUT/install-microg.txt" 2>&1 || true
+  adb uninstall com.microg.re >> "$OUT/install-microg.txt" 2>&1 || true
   adb install -r -g "$MICROG_APK" > "$OUT/install-microg.txt" 2>&1
   echo "microg install exit code: $?" >> "$OUT/install-microg.txt"
   adb shell pm list packages | grep -iE "microg|gms" >> "$OUT/install-microg.txt" 2>&1
