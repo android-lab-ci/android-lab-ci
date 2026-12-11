@@ -78,6 +78,11 @@ if [ "${WALK:-false}" = "login" ]; then
   python3 ./scripts/truecaller-login.py >> "$OUT/login-stdout.txt" 2>&1
 fi
 
+if [ "${WALK:-false}" = "youtube" ]; then
+  echo "== youtube audio diagnostic =="
+  python3 ./scripts/youtube-audio.py >> "$OUT/yt-stdout.txt" 2>&1
+fi
+
 if [ "${WALK:-false}" = "skip" ]; then
   echo "== no-login probe: is there a way past the number screen? =="
   python3 ./scripts/truecaller-skip.py >> "$OUT/skip-stdout.txt" 2>&1
