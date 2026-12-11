@@ -149,7 +149,7 @@ def open_video(log, tag):
             shot(tag + "-consent")
     # the app fires a morphe.software intent on start which hands the screen to Chrome;
     # clear Chrome's first run once, shove Chrome away, then bring the player back
-    for guard in range(3):
+    for guard in range(6):
         top = sh("adb", "shell", "dumpsys", "activity", "activities").stdout
         m = re.search(r"mResumedActivity.*?(\S+/\S+)", top)
         current = m.group(1) if m else "unknown"
@@ -159,10 +159,14 @@ def open_video(log, tag):
         if "chrome" in current.lower():
             cn = nodes(tag + f"-chrome{guard}")
             shot(tag + f"-chrome{guard}")
-            acc = next((n for n in cn if re.search(r"accept & continue|accept and continue|use without", n["text"], re.I)), None)
+            log.append(f"[chrome{guard}] " + blob_of(cn)[:300])
+            acc = next((n for n in cn if re.search(
+                r"accept & continue|accept and continue|use without an account|no thanks|not now|skip|got it",
+                n["text"], re.I)), None)
             if acc:
-                tap_node(acc, log, "chrome-first-run-accept")
-                time.sleep(5)
+                tap_node(acc, log, "chrome-dismiss")
+                time.sleep(6)
+                continue
             sh("adb", "shell", "am", "force-stop", "com.android.chrome")
             time.sleep(2)
         sh("adb", "shell", "input", "keyevent", "4")
