@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 OUT = os.environ.get("OUT_DIR", "out")
 PKG = os.environ.get("YT_PACKAGE", "app.morphe.android.youtube")
-VIDEO = os.environ.get("YT_VIDEO", "https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+VIDEO = os.environ.get("YT_VIDEO", "https://www.youtube.com/watch?v=YE7VzlLtp-4")
 WINDOW = int(os.environ.get("YT_WINDOW", "60"))
 
 BOT_CHECK = re.compile(r"(confirm you'?re not a bot|sign in to confirm|unusual traffic)", re.I)
