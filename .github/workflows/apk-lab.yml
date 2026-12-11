@@ -26,6 +26,10 @@ on:
         description: "Walk the first-run wizard with the tap script"
         required: false
         default: "false"
+      target:
+        description: "System image target: google_apis (has GMS) or default (AOSP, no GMS)"
+        required: false
+        default: "google_apis"
       api_level:
         description: "Emulator API level (30+ has ARM translation)"
         required: false
@@ -104,7 +108,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api_level }}
-          target: google_apis
+          target: ${{ inputs.target }}
           arch: x86_64
           profile: pixel_5
           disable-animations: true
