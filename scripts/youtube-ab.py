@@ -271,13 +271,13 @@ def main():
         return
 
     # post-install dialogs ("Restart required") and anything else that blocks the player
-    for settle in range(4):
+    for settle in range(8):
         sn = nodes(f"settle{settle}")
         shot(f"settle{settle}")
         log.append(f"[settle{settle}] " + blob_of(sn)[:300])
-        rst = next((n for n in sn if n["clickable"] and re.fullmatch(r"restart", (n["text"] or "").strip(), re.I)), None)
-        ign = next((n for n in sn if n["clickable"] and re.fullmatch(r"ignore", (n["text"] or "").strip(), re.I)), None)
-        cont = next((n for n in sn if n["clickable"] and re.fullmatch(r"continue", (n["text"] or "").strip(), re.I)
+        rst = next((n for n in sn if re.fullmatch(r"restart", (n["text"] or "").strip(), re.I)), None)
+        ign = next((n for n in sn if re.fullmatch(r"ignore", (n["text"] or "").strip(), re.I)), None)
+        cont = next((n for n in sn if re.fullmatch(r"continue", (n["text"] or "").strip(), re.I)
                      and re.search(r"battery|optimiz", blob_of(sn), re.I)), None)
         if cont:
             tap_node(cont, log, "allow-battery-optimization-change")
