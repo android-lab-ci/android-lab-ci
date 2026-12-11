@@ -147,15 +147,25 @@ def open_video(log, tag):
             time.sleep(6)
             ns = nodes(tag + "-consent")
             shot(tag + "-consent")
-    # the app opens https://morphe.software/... in Chrome; keep our app in front
-    for guard in range(2):
+    # the app fires a morphe.software intent on start which hands the screen to Chrome;
+    # clear Chrome's first run once, shove Chrome away, then bring the player back
+    for guard in range(3):
         top = sh("adb", "shell", "dumpsys", "activity", "activities").stdout
         m = re.search(r"mResumedActivity.*?(\S+/\S+)", top)
         current = m.group(1) if m else "unknown"
         log.append(f"foreground after launch: {current}")
         if PKG in current:
             break
-        sh("adb", "shell", "am", "force-stop", "com.android.chrome")
+        if "chrome" in current.lower():
+            cn = nodes(tag + f"-chrome{guard}")
+            shot(tag + f"-chrome{guard}")
+            acc = next((n for n in cn if re.search(r"accept & continue|accept and continue|use without", n["text"], re.I)), None)
+            if acc:
+                tap_node(acc, log, "chrome-first-run-accept")
+                time.sleep(5)
+            sh("adb", "shell", "am", "force-stop", "com.android.chrome")
+            time.sleep(2)
+        sh("adb", "shell", "input", "keyevent", "4")
         time.sleep(2)
         sh("adb", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", VIDEO, "-p", PKG)
         time.sleep(10)
@@ -213,10 +223,10 @@ def main():
     # also carries a stock com.google.android.youtube that must not swallow the link
     sh("adb", "shell", "pm", "disable-user", "--user", "0", "com.google.android.youtube")
     log.append("disabled stock com.google.android.youtube")
-    # the app opens https://morphe.software/... in Chrome on start; with Chrome off
-    # the intent goes nowhere and the player keeps the foreground
-    sh("adb", "shell", "pm", "disable-user", "--user", "0", "com.android.chrome")
-    log.append("disabled com.android.chrome")
+    # Chrome stays installed: the app fires a morphe.software intent on start and
+    # needs a handler. We dismiss Chrome's first run once, then push it out of the way.
+    sh("adb", "shell", "pm", "enable", "com.android.chrome")
+    log.append("chrome left enabled")
     # network must actually work before we measure anything
     net_ok = False
     for attempt in range(3):
